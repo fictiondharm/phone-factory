@@ -1,0 +1,88 @@
+/* Outfit — Google Fonts */
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap");
+
+/* Cabinet Grotesk — Fontshare */
+@import url("https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Reset ──────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ── Design Tokens ──────────────────────────────────────────────────────── */
+:root {
+  --bg-base:        #F9F7F4;
+  --bg-section:     #FFFFFF;
+  --bg-muted:       #F2F0ED;
+  --bg-card:        #FFFFFF;
+  --text-primary:   #111111;
+  --text-secondary: #52525B;
+  --text-muted:     #A1A1AA;
+  --accent:         #EA580C;
+  --accent-hover:   #C2410C;
+  --accent-light:   #FFF7ED;
+  --border:         rgba(0, 0, 0, 0.07);
+  --border-strong:  rgba(0, 0, 0, 0.12);
+  --shadow-sm:      0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.05);
+  --shadow-md:      0 4px 24px rgba(0,0,0,0.10), 0 2px 8px rgba(0,0,0,0.06);
+  --shadow-lg:      0 16px 48px rgba(0,0,0,0.12), 0 4px 16px rgba(0,0,0,0.08);
+  --shadow-xl:      0 24px 64px rgba(0,0,0,0.14);
+}
+
+/* ── Base ───────────────────────────────────────────────────────────────── */
+html  { scroll-behavior: smooth; }
+body  {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: 'Outfit', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+input, textarea, button, select { font-family: inherit; }
+::placeholder { color: var(--text-muted); }
+
+/* ── WhatsApp Float ─────────────────────────────────────────────────────── */
+.whatsapp-float { position: fixed; bottom: 24px; right: 24px; z-index: 999; }
+
+/* ── Condition Badges ───────────────────────────────────────────────────── */
+.pf-badge-likenew   { background: #EFF6FF; border: 0.5px solid #BFDBFE; color: #1D4ED8; }
+.pf-badge-excellent { background: #F0FDF4; border: 0.5px solid #BBF7D0; color: #15803D; }
+.pf-badge-good      { background: #FFF7ED; border: 0.5px solid #FED7AA; color: #C2410C; }
+.pf-badge-fair      { background: #FEF9C3; border: 0.5px solid #FDE68A; color: #B45309; }
+
+/* ── Skeleton Shimmer ───────────────────────────────────────────────────── */
+@keyframes pf-shimmer {
+  0%   { background-position: -600px 0; }
+  100% { background-position:  600px 0; }
+}
+.pf-skeleton {
+  background: linear-gradient(90deg, #EDECEA 25%, #F5F3F0 50%, #EDECEA 75%);
+  background-size: 1200px 100%;
+  animation: pf-shimmer 1.6s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+/* ── Modal scroll lock ──────────────────────────────────────────────────── */
+.pf-modal-open { overflow: hidden; }
+
+/* ── Animations ─────────────────────────────────────────────────────────── */
+@keyframes pf-pulse {
+  0%, 100% { opacity: 1; transform: scale(1);    }
+  50%       { opacity: 0.5; transform: scale(0.75); }
+}
+
+@keyframes pf-scrollbar {
+  0%   { transform: scaleY(0); transform-origin: top;    opacity: 1; }
+  50%  { transform: scaleY(1); transform-origin: top;    opacity: 1; }
+  100% { transform: scaleY(0); transform-origin: bottom; opacity: 0; }
+}
+
+/* ── Accessibility ──────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration:  0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phone Factory — Component Architecture</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #F9F7F4;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Outfit", sans-serif;
+      color: #111111;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Top bar ─────────────────────────────────────────────── */
+    #topbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(0,0,0,0.08);
+      display: flex; align-items: center; gap: 14px;
+      padding: 0 32px; height: 56px;
+    }
+    #topbar .logo {
+      display: flex; align-items: center; gap: 8px;
+      font-weight: 800; font-size: 1rem; letter-spacing: -0.02em;
+      text-decoration: none; color: #111111;
+    }
+    #topbar .logo-box {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: #EA580C;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #topbar .divider { width: 1px; height: 20px; background: rgba(0,0,0,0.1); }
+    #topbar .subtitle {
+      font-size: 0.8rem; color: #71717A; font-weight: 500;
+    }
+    #topbar .badge {
+      margin-left: auto;
+      background: #FFF7ED; border: 1px solid #FED7AA;
+      color: #EA580C; font-size: 0.72rem; font-weight: 700;
+      padding: 4px 12px; border-radius: 999px;
+      letter-spacing: 0.05em; text-transform: uppercase;
+    }
+
+    /* ── Canvas area ──────────────────────────────────────────── */
+    #canvas-wrap {
+      margin-top: 56px;
+      padding: 48px 48px 80px;
+      position: relative;
+      min-height: calc(100vh - 56px);
+    }
+
+    #svg-layer {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Column layout ────────────────────────────────────────── */
+    #graph {
+      display: flex;
+      gap: 0;
+      position: relative;
+      z-index: 1;
+      min-height: 700px;
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      flex: 1;
+      padding-top: 20px;
+    }
+
+    .col-label {
+      font-size: 0.65rem; font-weight: 700;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      color: #A1A1AA;
+      margin-bottom: 4px;
+      white-space: nowrap;
+    }
+
+    /* ── Node cards ───────────────────────────────────────────── */
+    .node {
+      background: #FFFFFF;
+      border: 1px solid rgba(0,0,0,0.08);
+      border-radius: 10px;
+      padding: 11px 16px;
+      width: 148px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+      cursor: pointer;
+      transition: box-shadow 0.2s ease, transform 0.15s ease, border-color 0.2s ease;
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+    }
+    .node::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      border-radius: 10px 0 0 10px;
+    }
+    .node:hover {
+      box-shadow: 0 6px 24px rgba(0,0,0,0.12);
+      transform: translateY(-2px);
+    }
+    .node.highlighted {
+      box-shadow: 0 8px 28px rgba(234,88,12,0.2);
+      border-color: rgba(234,88,12,0.4);
+      transform: translateY(-2px);
+    }
+    .node.dimmed { opacity: 0.35; }
+
+    .node-name {
+      font-size: 0.82rem; font-weight: 700;
+      color: #111111; line-height: 1.2;
+    }
+    .node-ext {
+      font-size: 0.68rem; font-weight: 400; color: #A1A1AA;
+    }
+    .node-path {
+      font-size: 0.63rem; color: #A1A1AA; margin-top: 4px;
+      font-family: "SF Mono", "Fira Code", monospace;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .node-tag {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 0.6rem; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 7px; border-radius: 999px;
+    }
+
+    /* Type colors */
+    .type-entry   .node::before { background: #A855F7; }
+    .type-entry   .node-tag     { background: #F5F3FF; color: #7C3AED; border: 1px solid #DDD6FE; }
+    .type-section .node::before { background: #EA580C; }
+    .type-section .node-tag     { background: #FFF7ED; color: #EA580C; border: 1px solid #FED7AA; }
+    .type-ui      .node::before { background: #3B82F6; }
+    .type-ui      .node-tag     { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .type-lib     .node::before { background: #22C55E; }
+    .type-lib     .node-tag     { background: #F0FDF4; color: #15803D; border: 1px solid #BBF7D0; }
+
+    /* ── Legend ──────────────────────────────────────────────── */
+    #legend {
+      position: fixed;
+      bottom: 32px; left: 32px;
+      background: rgba(255,255,255,0.94);
+      border: 1px solid rgba(0,0,0,0.09);
+      border-radius: 14px;
+      padding: 18px 22px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 4px 24px rgba(0,0,0,0.09);
+      z-index: 200;
+      min-width: 220px;
+    }
+    #legend h3 {
+      font-size: 0.7rem; font-weight: 700;
+      color: #A1A1AA; letter-spacing: 0.1em;
+      text-transform: uppercase; margin-bottom: 14px;
+    }
+    .legend-item {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 9px; font-size: 0.8rem; color: #52525B;
+    }
+    .legend-swatch {
+      width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0;
+    }
+    .legend-divider {
+      border: none; border-top: 1px solid rgba(0,0,0,0.07); margin: 12px 0;
+    }
+    .legend-edge {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 9px; font-size: 0.8rem; color: #52525B;
+    }
+    .edge-line {
+      width: 28px; height: 2px; border-radius: 1px; flex-shrink: 0;
+    }
+    .edge-dashed {
+      width: 28px; height: 0; border-top: 2px dashed; flex-shrink: 0;
+    }
+
+    /* ── Hint ────────────────────────────────────────────────── */
+    #hint {
+      position: fixed; bottom: 32px; right: 32px;
+      background: rgba(255,255,255,0.94);
+      border: 1px solid rgba(0,0,0,0.09);
+      border-radius: 10px; padding: 10px 18px;
+      font-size: 0.75rem; color: #A1A1AA;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+      z-index: 200;
+    }
+    #hint span { color: #EA580C; font-weight: 600; }
+
+    /* ── Tooltip ─────────────────────────────────────────────── */
+    #tooltip {
+      position: fixed;
+      background: #111111;
+      color: #FFFFFF;
+      font-size: 0.75rem;
+      padding: 7px 12px;
+      border-radius: 7px;
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      max-width: 260px;
+      line-height: 1.5;
+    }
+    #tooltip.visible { opacity: 1; }
+
+    /* ── Scrollbar ───────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div id="topbar">
+  <a href="/" class="logo">
+    <div class="logo-box">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="2" width="14" height="20" rx="3"/>
+        <circle cx="12" cy="17" r="1" fill="#fff" stroke="none"/>
+      </svg>
+    </div>
+    Phone <span style="color:#EA580C;margin-left:4px">Factory</span>
+  </a>
+  <div class="divider"></div>
+  <span class="subtitle">Component Architecture</span>
+  <span class="badge">v1.0</span>
+</div>
+
+<!-- Main canvas -->
+<div id="canvas-wrap">
+  <svg id="svg-layer" aria-hidden="true"></svg>
+  <div id="graph">
+
+    <!-- Col 0: Entry -->
+    <div class="col" id="col-entry">
+      <div class="col-label">Entry</div>
+
+      <div class="type-entry" id="node-main" data-id="main"
+        data-desc="React app entry — mounts &lt;App /&gt; into #root. Sets up StrictMode.">
+        <div class="node" tabindex="0">
+          <div class="node-name">main<span class="node-ext">.jsx</span></div>
+          <div class="node-path">src/main.jsx</div>
+          <span class="node-tag">Entry</span>
+        </div>
+      </div>
+
+      <div class="type-entry" id="node-app" data-id="app"
+        data-desc="Root component. Composes all sections + floating UI. Applies cream base background via CSS variable.">
+        <div class="node" tabindex="0">
+          <div class="node-name">App<span class="node-ext">.jsx</span></div>
+          <div class="node-path">src/App.jsx</div>
+          <span class="node-tag">Entry</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Col 1: Sections -->
+    <div class="col" id="col-sections">
+      <div class="col-label">Sections</div>
+
+      <div class="type-section" id="node-hero" data-id="hero"
+        data-desc="Full-screen hero with animated phone mockup, floating trust badges, CTA buttons. White bg with orange ambient glow.">
+        <div class="node" tabindex="0">
+          <div class="node-name">Hero<span class="node-ext">.jsx</span></div>
+          <div class="node-path">sections/Hero</div>
+          <span class="node-tag">Section</span>
+        </div>
+      </div>
+
+      <div class="type-section" id="node-trust" data-id="trust"
+        data-desc="4 service cards (Buy/Sell/Exchange/Repair) + 4-stat strip. Cream bg, white cards with colored icon boxes.">
+        <div class="node" tabindex="0">
+          <div class="node-name">TrustBadges<span class="node-ext">.jsx</span></div>
+          <div class="node-path">sections/TrustBadges</div>
+          <span class="node-tag">Section</span>
+        </div>
+      </div>
+
+      <div class="type-section" id="node-phonegrid" data-id="phonegrid"
+        data-desc="Featured hero card + 3-col grid. Reads from usePhones (Google Sheets) with DEMO_ITEMS fallback. Manages modal state.">
+        <div class="node" tabindex="0">
+          <div class="node-name">PhoneGrid<span class="node-ext">.jsx</span></div>
+          <div class="node-path">sections/PhoneGrid</div>
+          <span class="node-tag">Section</span>
+        </div>
+      </div>
+
+      <div class="type-section" id="node-branches" data-id="branches"
+        data-desc="3 store cards (HSR Layout, Dommasandra, Bellandur). Each with Google Maps link, hours, and WhatsApp CTA.">
+        <div class="node" tabindex="0">
+          <div class="node-name">Branches<span class="node-ext">.jsx</span></div>
+          <div class="node-path">sections/Branches</div>
+          <span class="node-tag">Section</span>
+        </div>
+      </div>
+
+      <div class="type-section" id="node-instagram" data-id="instagram"
+        data-desc="6-col Instagram post grid with hover overlay. Placeholder images via picsum.photos. Links to IG profile.">
+        <div class="node" tabindex="0">
+          <div class="node-name">Instagram<span class="node-ext">.jsx</span></div>
+          <div class="node-path">sections/Instagram</div>
+          <span class="node-tag">Section</span>
+        </div>
+      </div>
+
+      <div class="type-section" id="node-contact" data-id="contact"
+        data-desc="WA message builder form. Topic pill selector + name + message → opens WhatsApp with pre-filled text.">
+        <div class="node" tabindex="0">
+          <div class="node-name">Contact<span class="node-ext">.jsx</span></div>
+          <div class="node-path">sections/Contact</div>
+          <span class="node-tag">Section</span>
+        </div>
+      </div>
+
+      <div class="type-section" id="node-footer" data-id="footer"
+        data-desc="Dark footer (#111). 4-col grid: brand+socials, quick links, services, store locations + hours. Stays dark for premium contrast.">
+        <div class="node" tabindex="0">
+          <div class="node-name">Footer<span class="node-ext">.jsx</span></div>
+          <div class="node-path">components/Footer</div>
+          <span class="node-tag">Section</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Col 2: UI Components -->
+    <div class="col" id="col-ui">
+      <div class="col-label">UI Components</div>
+
+      <div class="type-ui" id="node-navbar" data-id="navbar"
+        data-desc="Sticky nav with scroll-aware background (transparent → frosted glass). Mobile hamburger menu. WA CTA button.">
+        <div class="node" tabindex="0">
+          <div class="node-name">Navbar<span class="node-ext">.jsx</span></div>
+          <div class="node-path">ui/Navbar</div>
+          <span class="node-tag">UI</span>
+        </div>
+      </div>
+
+      <div class="type-ui" id="node-phonecard" data-id="phonecard"
+        data-desc="Two variants via featured prop. Standard: white card with hover lift + orange accent. Featured: full-width side-by-side hero layout.">
+        <div class="node" tabindex="0">
+          <div class="node-name">PhoneCard<span class="node-ext">.jsx</span></div>
+          <div class="node-path">ui/PhoneCard</div>
+          <span class="node-tag">UI</span>
+        </div>
+      </div>
+
+      <div class="type-ui" id="node-phonemodal" data-id="phonemodal"
+        data-desc="Full detail overlay. Desktop: scale+fade spring. Mobile: slide-up from bottom. Specs grid, includes pills, WA + Call CTAs. ESC to close.">
+        <div class="node" tabindex="0">
+          <div class="node-name">PhoneModal<span class="node-ext">.jsx</span></div>
+          <div class="node-path">ui/PhoneModal</div>
+          <span class="node-tag">UI</span>
+        </div>
+      </div>
+
+      <div class="type-ui" id="node-wafloat" data-id="wafloat"
+        data-desc="Fixed bottom-right floating WhatsApp button. Appears after 3s delay. Ripple ring + tooltip on hover.">
+        <div class="node" tabindex="0">
+          <div class="node-name">WhatsAppFloat<span class="node-ext">.jsx</span></div>
+          <div class="node-path">ui/WhatsAppFloat</div>
+          <span class="node-tag">UI</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Col 3: Lib / Hooks -->
+    <div class="col" id="col-lib">
+      <div class="col-label">Lib / Hooks</div>
+
+      <div class="type-lib" id="node-usephones" data-id="usephones"
+        data-desc="Custom hook. Calls fetchPhones(), manages loading state. Returns { phones, loading }. Used by PhoneGrid.">
+        <div class="node" tabindex="0">
+          <div class="node-name">usePhones<span class="node-ext">.js</span></div>
+          <div class="node-path">hooks/usePhones</div>
+          <span class="node-tag">Hook</span>
+        </div>
+      </div>
+
+      <div class="type-lib" id="node-sheets" data-id="sheets"
+        data-desc="Fetches Google Sheets CSV (VITE_SHEETS_URL). Parses 16 columns including pipe-delimited includes[]. Returns [] on error.">
+        <div class="node" tabindex="0">
+          <div class="node-name">sheets<span class="node-ext">.js</span></div>
+          <div class="node-path">lib/sheets.js</div>
+          <span class="node-tag">Lib</span>
+        </div>
+      </div>
+
+      <div class="type-lib" id="node-config" data-id="config"
+        data-desc="Single source of truth for WA_NUMBER, makeWALink(), PHONE_DISPLAY, EMAIL, IG_HANDLE, IG_URL. Imported by 7 components.">
+        <div class="node" tabindex="0">
+          <div class="node-name">config<span class="node-ext">.js</span></div>
+          <div class="node-path">lib/config.js</div>
+          <span class="node-tag">Lib</span>
+        </div>
+      </div>
+
+    </div>
+
+  </div><!-- #graph -->
+</div><!-- #canvas-wrap -->
+
+<!-- Legend -->
+<div id="legend">
+  <h3>Node Types</h3>
+  <div class="legend-item"><div class="legend-swatch" style="background:#A855F7"></div> Entry point</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#EA580C"></div> Page section</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#3B82F6"></div> UI component</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#22C55E"></div> Lib / Hook</div>
+  <hr class="legend-divider"/>
+  <h3>Edges</h3>
+  <div class="legend-edge">
+    <div class="edge-line" style="background:rgba(234,88,12,0.7)"></div>
+    Component import
+  </div>
+  <div class="legend-edge">
+    <div class="edge-dashed" style="border-color:rgba(34,197,94,0.7)"></div>
+    Config / data import
+  </div>
+</div>
+
+<!-- Hint -->
+<div id="hint">Hover a node to <span>highlight connections</span></div>
+
+<!-- Tooltip -->
+<div id="tooltip"></div>
+
+<script>
+// ── Data: edges ──────────────────────────────────────────────────────────────
+// [from, to, type] — type: "component" | "config" | "data"
+const EDGES = [
+  // App imports all sections + UI
+  ["main",       "app",        "component"],
+  ["app",        "hero",       "component"],
+  ["app",        "trust",      "component"],
+  ["app",        "phonegrid",  "component"],
+  ["app",        "branches",   "component"],
+  ["app",        "instagram",  "component"],
+  ["app",        "contact",    "component"],
+  ["app",        "footer",     "component"],
+  ["app",        "navbar",     "component"],
+  ["app",        "wafloat",    "component"],
+
+  // PhoneGrid uses PhoneCard + PhoneModal
+  ["phonegrid",  "phonecard",  "component"],
+  ["phonegrid",  "phonemodal", "component"],
+
+  // PhoneGrid uses usePhones hook
+  ["phonegrid",  "usephones",  "data"],
+
+  // usePhones → sheets
+  ["usephones",  "sheets",     "data"],
+
+  // Config imports (dashed green)
+  ["hero",       "config",     "config"],
+  ["branches",   "config",     "config"],
+  ["contact",    "config",     "config"],
+  ["footer",     "config",     "config"],
+  ["navbar",     "config",     "config"],
+  ["wafloat",    "config",     "config"],
+  ["phonecard",  "config",     "config"],
+  ["phonegrid",  "config",     "config"],
+  ["instagram",  "config",     "config"],
+]
+
+// ── DOM helpers ──────────────────────────────────────────────────────────────
+function getNodeEl(id) {
+  const wrap = document.getElementById("node-" + id)
+  return wrap ? wrap.querySelector(".node") : null
+}
+
+function getNodeCenter(id) {
+  const el = getNodeEl(id)
+  if (!el) return null
+  const wrap = document.getElementById("canvas-wrap")
+  const wRect = wrap.getBoundingClientRect()
+  const eRect = el.getBoundingClientRect()
+  const scrollY = window.scrollY || 0
+  return {
+    x: eRect.left - wRect.left + eRect.width / 2,
+    y: eRect.top  - wRect.top  + scrollY + eRect.height / 2,
+  }
+}
+
+// ── SVG edge drawing ─────────────────────────────────────────────────────────
+const svg = document.getElementById("svg-layer")
+const pathEls = []
+
+function buildPaths() {
+  svg.innerHTML = ""
+  pathEls.length = 0
+
+  // Define arrowhead markers
+  const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs")
+
+  function makeMarker(id, color) {
+    const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker")
+    marker.setAttribute("id", id)
+    marker.setAttribute("markerWidth", "8")
+    marker.setAttribute("markerHeight", "6")
+    marker.setAttribute("refX", "7")
+    marker.setAttribute("refY", "3")
+    marker.setAttribute("orient", "auto")
+    const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon")
+    poly.setAttribute("points", "0 0, 8 3, 0 6")
+    poly.setAttribute("fill", color)
+    marker.appendChild(poly)
+    defs.appendChild(marker)
+  }
+
+  makeMarker("arrow-comp",   "rgba(234,88,12,0.6)")
+  makeMarker("arrow-config", "rgba(34,197,94,0.6)")
+  makeMarker("arrow-data",   "rgba(59,130,246,0.6)")
+  svg.appendChild(defs)
+
+  EDGES.forEach((edge, i) => {
+    const [from, to, type] = edge
+    const a = getNodeCenter(from)
+    const b = getNodeCenter(to)
+    if (!a || !b) return
+
+    const dx = b.x - a.x
+    const cp1x = a.x + dx * 0.45
+    const cp2x = b.x - dx * 0.45
+
+    const d = `M ${a.x} ${a.y} C ${cp1x} ${a.y}, ${cp2x} ${b.y}, ${b.x} ${b.y}`
+
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+    path.setAttribute("d", d)
+    path.setAttribute("fill", "none")
+
+    if (type === "component") {
+      path.setAttribute("stroke", "rgba(234,88,12,0.25)")
+      path.setAttribute("stroke-width", "1.5")
+      path.setAttribute("marker-end", "url(#arrow-comp)")
+    } else if (type === "config") {
+      path.setAttribute("stroke", "rgba(34,197,94,0.25)")
+      path.setAttribute("stroke-width", "1.5")
+      path.setAttribute("stroke-dasharray", "5 4")
+      path.setAttribute("marker-end", "url(#arrow-config)")
+    } else {
+      path.setAttribute("stroke", "rgba(59,130,246,0.25)")
+      path.setAttribute("stroke-width", "1.5")
+      path.setAttribute("stroke-dasharray", "3 3")
+      path.setAttribute("marker-end", "url(#arrow-data)")
+    }
+
+    path.style.transition = "opacity 0.2s ease, stroke 0.2s ease"
+    path.dataset.from = from
+    path.dataset.to   = to
+    path.dataset.type = type
+
+    svg.appendChild(path)
+    pathEls.push(path)
+  })
+}
+
+// ── Hover interaction ────────────────────────────────────────────────────────
+let activeNode = null
+
+function getConnectedNodes(nodeId) {
+  const connected = new Set([nodeId])
+  EDGES.forEach(([from, to]) => {
+    if (from === nodeId) connected.add(to)
+    if (to   === nodeId) connected.add(from)
+  })
+  return connected
+}
+
+function highlightNode(nodeId) {
+  if (activeNode === nodeId) return
+  activeNode = nodeId
+
+  const connected = getConnectedNodes(nodeId)
+  const allNodeIds = Array.from(document.querySelectorAll("[id^='node-']"))
+    .map(el => el.id.replace("node-", ""))
+
+  allNodeIds.forEach(id => {
+    const el = getNodeEl(id)
+    if (!el) return
+    if (connected.has(id)) {
+      el.classList.remove("dimmed")
+      el.classList.toggle("highlighted", id === nodeId)
+    } else {
+      el.classList.add("dimmed")
+      el.classList.remove("highlighted")
+    }
+  })
+
+  pathEls.forEach(path => {
+    const from = path.dataset.from
+    const to   = path.dataset.to
+    const type = path.dataset.type
+
+    if (from === nodeId || to === nodeId) {
+      path.setAttribute("opacity", "1")
+      if (type === "component") {
+        path.setAttribute("stroke", "rgba(234,88,12,0.85)")
+        path.setAttribute("stroke-width", "2")
+      } else if (type === "config") {
+        path.setAttribute("stroke", "rgba(34,197,94,0.85)")
+        path.setAttribute("stroke-width", "2")
+      } else {
+        path.setAttribute("stroke", "rgba(59,130,246,0.85)")
+        path.setAttribute("stroke-width", "2")
+      }
+    } else {
+      path.setAttribute("opacity", "0.08")
+      path.setAttribute("stroke-width", "1.5")
+    }
+  })
+}
+
+function clearHighlight() {
+  activeNode = null
+
+  document.querySelectorAll("[id^='node-']").forEach(wrap => {
+    const el = wrap.querySelector(".node")
+    if (!el) return
+    el.classList.remove("dimmed", "highlighted")
+  })
+
+  pathEls.forEach(path => {
+    const type = path.dataset.type
+    path.setAttribute("opacity", "1")
+    path.setAttribute("stroke-width", "1.5")
+    if (type === "component") {
+      path.setAttribute("stroke", "rgba(234,88,12,0.25)")
+    } else if (type === "config") {
+      path.setAttribute("stroke", "rgba(34,197,94,0.25)")
+    } else {
+      path.setAttribute("stroke", "rgba(59,130,246,0.25)")
+    }
+  })
+}
+
+// ── Tooltip ───────────────────────────────────────────────────────────────────
+const tooltip = document.getElementById("tooltip")
+
+function showTooltip(wrap, e) {
+  const desc = wrap.dataset.desc
+  if (!desc) return
+  tooltip.innerHTML = desc
+  tooltip.classList.add("visible")
+  moveTooltip(e)
+}
+function moveTooltip(e) {
+  const x = e.clientX + 16
+  const y = e.clientY - 10
+  const tw = tooltip.offsetWidth
+  const winW = window.innerWidth
+  tooltip.style.left = (x + tw > winW - 16 ? e.clientX - tw - 12 : x) + "px"
+  tooltip.style.top  = y + "px"
+}
+function hideTooltip() {
+  tooltip.classList.remove("visible")
+}
+
+// ── Wire events ──────────────────────────────────────────────────────────────
+document.querySelectorAll("[id^='node-']").forEach(wrap => {
+  const id = wrap.id.replace("node-", "")
+
+  wrap.addEventListener("mouseenter", e => {
+    highlightNode(id)
+    showTooltip(wrap, e)
+  })
+  wrap.addEventListener("mousemove",  moveTooltip)
+  wrap.addEventListener("mouseleave", () => {
+    clearHighlight()
+    hideTooltip()
+  })
+  wrap.addEventListener("focus", () => highlightNode(id))
+  wrap.addEventListener("blur",  () => clearHighlight())
+})
+
+// ── Build & rebuild on resize ────────────────────────────────────────────────
+function init() {
+  // Update SVG canvas size to match content
+  const wrap = document.getElementById("canvas-wrap")
+  svg.setAttribute("width",  wrap.scrollWidth)
+  svg.setAttribute("height", wrap.scrollHeight)
+  buildPaths()
+}
+
+window.addEventListener("load",   init)
+window.addEventListener("resize", () => {
+  clearTimeout(window._resizeTimer)
+  window._resizeTimer = setTimeout(init, 120)
+})
+</script>
+</body>
+</html>
